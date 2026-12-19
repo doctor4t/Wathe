@@ -1,24 +1,22 @@
 package dev.doctor4t.wathe.index;
 
-import dev.doctor4t.wathe.Wathe;
+import dev.doctor4t.wathe.network.WeaponSkinSyncC2SPayload;
 import dev.doctor4t.wathe.util.WeaponSkinsSupporterData;
-import dev.upcraft.datasync.api.DataSyncAPI;
-import dev.upcraft.datasync.api.SyncToken;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
-import net.minecraft.registry.Registries;
-import net.minecraft.util.Identifier;
 import net.minecraft.util.math.Vec3d;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 public interface WatheCosmetics {
-    Identifier WEAPON_SKINS_DATA_ID = Wathe.id("weapon_skins");
-    SyncToken<WeaponSkinsSupporterData> WEAPON_SKINS_DATA = DataSyncAPI.register(WeaponSkinsSupporterData.class, WEAPON_SKINS_DATA_ID, WeaponSkinsSupporterData.CODEC);
-
     ItemSkinsManager KNIFE_SKINS_MANAGER = new ItemSkinsManager();
     ItemSkinsManager REVOLVER_SKINS_MANAGER = new ItemSkinsManager();
+
+    // client-side cache of every player's skin data, kept up to date by WeaponSkinSyncS2CPayload
+    Map<UUID, WeaponSkinsSupporterData> WEAPON_SKINS_CACHE = new ConcurrentHashMap<>();
 
     static void initialize() {
         KNIFE_SKINS_MANAGER.registerKnifeSkin("default", 0xFF404040, "Kitchen Knife");
@@ -34,19 +32,17 @@ public interface WatheCosmetics {
         REVOLVER_SKINS_MANAGER.registerRevolverSkin("bayonet", 0xFF811A2B, "Bayonet", null);
     }
 
-    static String getSkinName(ItemStack itemStack) {
+    static String getSkin(ItemStack itemStack) {
         UUID owner = UUID.fromString(itemStack.getOrDefault(WatheDataComponentTypes.OWNER, "98eaa37f-7712-4809-b709-504d3be0b6ef")); // random uuid
         String itemName = itemStack.getItem().getName().getString().toLowerCase(Locale.ROOT);
-        Optional<WeaponSkinsSupporterData> optional = WEAPON_SKINS_DATA.get(owner);
+        Optional<WeaponSkinsSupporterData> optional = Optional.ofNullable(WEAPON_SKINS_CACHE.get(owner));
         if (optional.isPresent()) {
             String serialized = optional.get().serialized();
             String[] namesAndSkins = serialized.split(";");
             for (String nameAndSkin : namesAndSkins) {
                 if (nameAndSkin.matches(itemName + ":.+")) {
                     String[] split = nameAndSkin.split(":");
-                    if (split[0].equalsIgnoreCase(Registries.ITEM.getId(itemStack.getItem()).getPath())) {
-                        return split[1];
-                    }
+                    return split[1];
                 }
             }
         }
@@ -55,14 +51,14 @@ public interface WatheCosmetics {
     }
 
     static ItemSkinsManager.Skin getSkin(ItemSkinsManager skinsManager, ItemStack itemStack) {
-        return skinsManager.fromString(getSkinName(itemStack));
+        return skinsManager.fromString(getSkin(itemStack));
     }
 
     static void setSkin(PlayerEntity player, ItemStack itemStack, String skinName) {
-        // only upload data on the client, servers can't datasync
+        // only send from the client; the server owns the data now
         if (player.getWorld().isClient()) {
             StringBuilder serializedBuilder = new StringBuilder();
-            Optional<WeaponSkinsSupporterData> optional = WEAPON_SKINS_DATA.get(player.getUuid());
+            Optional<WeaponSkinsSupporterData> optional = Optional.ofNullable(WEAPON_SKINS_CACHE.get(player.getUuid()));
             String itemName = itemStack.getItem().getName().getString().toLowerCase(Locale.ROOT);
 
             String[] namesAndSkins = new String[]{};
@@ -77,9 +73,8 @@ public interface WatheCosmetics {
             }
 
             serializedBuilder.append(itemName).append(":").append(skinName);
-            String string = serializedBuilder.toString();
-            WeaponSkinsSupporterData newData = new WeaponSkinsSupporterData(string);
-            WEAPON_SKINS_DATA.setData(newData); // upload to server
+            ClientPlayNetworking.send(new WeaponSkinSyncC2SPayload(serializedBuilder.toString()));
+            WEAPON_SKINS_CACHE.put(player.getUuid(), new WeaponSkinsSupporterData(serializedBuilder.toString()));
         }
     }
 
@@ -91,21 +86,19 @@ public interface WatheCosmetics {
             this.skinList = new ArrayList<>();
         }
 
-        public final Skin registerKnifeSkin(String name, int color, @Nullable String tooltipName) {
+        public final void registerKnifeSkin(String name, int color, @Nullable String tooltipName) {
             Skin skin = new Skin(name, color, tooltipName, null);
             this.skinList.add(skin);
-            return skin;
         }
 
-        public final Skin registerRevolverSkin(String name, int color, @Nullable String tooltipName, Vec3d flashOffset) {
+        public final void registerRevolverSkin(String name, int color, @Nullable String tooltipName, Vec3d flashOffset) {
             Skin skin = new Skin(name, color, tooltipName, flashOffset);
             this.skinList.add(skin);
-            return skin;
         }
 
         public Skin fromString(String name) {
             for (Skin skin : this.skinList) if (skin.getName().equalsIgnoreCase(name)) return skin;
-            return this.skinList.get(0);
+            return this.skinList.getFirst();
         }
 
         public Skin getNext(Skin skin) {

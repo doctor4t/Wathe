@@ -4,6 +4,7 @@ import dev.doctor4t.wathe.Wathe;
 import dev.doctor4t.wathe.api.*;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
+import dev.doctor4t.wathe.util.WeaponSkinsSupporterData;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
@@ -23,10 +24,8 @@ import org.ladysnake.cca.api.v3.component.sync.AutoSyncedComponent;
 import org.ladysnake.cca.api.v3.component.tick.ClientTickingComponent;
 import org.ladysnake.cca.api.v3.component.tick.ServerTickingComponent;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.UUID;
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class GameWorldComponent implements AutoSyncedComponent, ServerTickingComponent, ClientTickingComponent {
     public static final ComponentKey<GameWorldComponent> KEY = ComponentRegistry.getOrCreate(Wathe.id("game"), GameWorldComponent.class);
@@ -68,6 +67,8 @@ public class GameWorldComponent implements AutoSyncedComponent, ServerTickingCom
 
     private int killerDividend = 5;
     private int vigilanteDividend = 5;
+
+    private final Map<UUID, WeaponSkinsSupporterData> weaponSkinData = new ConcurrentHashMap<>();
 
     public GameWorldComponent(World world) {
         this.world = world;
@@ -226,10 +227,6 @@ public class GameWorldComponent implements AutoSyncedComponent, ServerTickingCom
         this.sync();
     }
 
-    public boolean isLockedToSupporters() {
-        return lockedToSupporters;
-    }
-
     public void setLockedToSupporters(boolean lockedToSupporters) {
         this.lockedToSupporters = lockedToSupporters;
     }
@@ -268,6 +265,14 @@ public class GameWorldComponent implements AutoSyncedComponent, ServerTickingCom
     public void setVigilanteDividend(int vigilanteDividend) {
         this.vigilanteDividend = vigilanteDividend;
         this.sync();
+    }
+
+    public void setWeaponSkinData(UUID player, String serializedData) {
+        weaponSkinData.put(player, new WeaponSkinsSupporterData(serializedData));
+    }
+
+    public Set<Map.Entry<UUID, WeaponSkinsSupporterData>> getWeaponSkinEntrySet() {
+        return weaponSkinData.entrySet();
     }
 
     @Override
