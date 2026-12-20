@@ -11,20 +11,21 @@ import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.network.AnnounceWelcomePayload;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
-import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 public class SecretMurderGameMode extends GameMode {
     public SecretMurderGameMode(Identifier identifier) {
         super(identifier, 10, 6);
     }
 
-    private static int assignRolesAndGetKillerCount(@NotNull ServerWorld world, @NotNull List<ServerPlayerEntity> players, GameWorldComponent gameComponent) {
+    private static int assignRolesAndGetKillerCount(@NotNull List<ServerPlayerEntity> players, GameWorldComponent gameComponent) {
         // civilian base role, replaced for selected killers and vigilantes
         for (ServerPlayerEntity player : players) {
             gameComponent.addRole(player, WatheRoles.SECRET_KILLER);
@@ -36,13 +37,59 @@ public class SecretMurderGameMode extends GameMode {
 
     @Override
     public void initializeGame(ServerWorld serverWorld, GameWorldComponent gameWorldComponent, List<ServerPlayerEntity> players) {
-        int killerCount = assignRolesAndGetKillerCount(serverWorld, players, gameWorldComponent);
+        int killerCount = assignRolesAndGetKillerCount(players, gameWorldComponent);
+
+        determineSecretMurderGroups(gameWorldComponent, players, killerCount, serverWorld);
 
         for (ServerPlayerEntity player : players) {
             ServerPlayNetworking.send(player, new AnnounceWelcomePayload(RoleAnnouncementTexts.ROLE_ANNOUNCEMENT_TEXTS.indexOf(RoleAnnouncementTexts.KILLER), killerCount, players.size() - killerCount));
         }
     }
 
+    private void determineSecretMurderGroups(GameWorldComponent gameWorldComponent, List<ServerPlayerEntity> players, int killerCount, ServerWorld serverWorld) {
+        // Clear the groups that were previously present
+        gameWorldComponent.clearSecretMurderRoundGroups();
+
+        // Get list of all playing players
+        List<ServerPlayerEntity> playersCopy = new ArrayList<>(players
+                .stream()
+                .filter(GameFunctions::isPlayerAliveAndSurvival)
+                .toList()
+        );
+
+        // Now decide groups of killers
+        while (!playersCopy.isEmpty()) {
+            List<UUID> group = new ArrayList<>();
+
+            for (int i = 0; i < killerCount; i++) {
+                UUID randomUUID;
+
+                // If the playersCopy is now empty that means we started a group, but didn't have enough players to
+                // finish it, so we find random players that are not in this current group and add them
+                if (playersCopy.isEmpty()) {
+                    List<ServerPlayerEntity> playersNotInCurrentGroup = players
+                            .stream()
+                            .filter(GameFunctions::isPlayerAliveAndSurvival)
+                            .filter(player -> !group.contains(player.getUuid()))
+                            .toList();
+
+                    int randomIndex = serverWorld.random.nextInt(playersNotInCurrentGroup.size());
+                    randomUUID = playersNotInCurrentGroup.get(randomIndex).getUuid();
+
+                    // We only add the UUID to the group, but do add an entry for the map as we do in the 'else'
+                    group.add(randomUUID);
+                } else {
+                    int randomIndex = serverWorld.random.nextInt(playersCopy.size());
+                    randomUUID = playersCopy.get(randomIndex).getUuid();
+
+                    group.add(randomUUID);
+                    gameWorldComponent.addSecretMurderRoundGroup(randomUUID, group);
+
+                    playersCopy.remove(randomIndex);
+                }
+            }
+        }
+    }
 
     @Override
     public void tickServerGameLoop(ServerWorld serverWorld, GameWorldComponent gameWorldComponent) {
@@ -52,10 +99,14 @@ public class SecretMurderGameMode extends GameMode {
         if (!GameTimeComponent.KEY.get(serverWorld).hasTime())
             winStatus = GameFunctions.WinStatus.TIME;
 
-        // check if last person standing in loose end
+        // check if last person standing in secret murder
         int playersLeft = 0;
-        PlayerEntity lastPlayer = null;
-        for (PlayerEntity player : serverWorld.getPlayers()) {
+        ServerPlayerEntity lastPlayer = null;
+        for (ServerPlayerEntity player : serverWorld.getPlayers()) {
+            // passive money
+            Integer balanceToAdd = GameConstants.PASSIVE_MONEY_TICKER.apply(serverWorld.getTime());
+            if (balanceToAdd > 0) PlayerShopComponent.KEY.get(player).addToBalance(balanceToAdd);
+
             if (GameFunctions.isPlayerAliveAndSurvival(player)) {
                 playersLeft++;
                 lastPlayer = player;

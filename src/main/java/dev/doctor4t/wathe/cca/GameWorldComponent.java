@@ -68,6 +68,8 @@ public class GameWorldComponent implements AutoSyncedComponent, ServerTickingCom
     private int killerDividend = 5;
     private int vigilanteDividend = 5;
 
+    public Map<UUID, List<UUID>> secretMurderRoundGroups = new HashMap<>();
+
     private final Map<UUID, WeaponSkinsSupporterData> weaponSkinData = new ConcurrentHashMap<>();
 
     public GameWorldComponent(World world) {
@@ -267,6 +269,18 @@ public class GameWorldComponent implements AutoSyncedComponent, ServerTickingCom
         this.sync();
     }
 
+    public List<UUID> getSecretMurderRoundGroup(UUID uuid) {
+        return secretMurderRoundGroups.get(uuid);
+    }
+
+    public void clearSecretMurderRoundGroups() {
+        secretMurderRoundGroups.clear();
+    }
+
+    public void addSecretMurderRoundGroup(UUID uuid, List<UUID> group) {
+        secretMurderRoundGroups.put(uuid, group);
+    }
+
     public void setWeaponSkinData(UUID player, String serializedData) {
         weaponSkinData.put(player, new WeaponSkinsSupporterData(serializedData));
     }
@@ -276,7 +290,7 @@ public class GameWorldComponent implements AutoSyncedComponent, ServerTickingCom
     }
 
     @Override
-    public void readFromNbt(@NotNull NbtCompound nbtCompound, RegistryWrapper.WrapperLookup wrapperLookup) {
+    public void readFromNbt(@NotNull NbtCompound nbtCompound, RegistryWrapper.@NotNull WrapperLookup wrapperLookup) {
         this.lockedToSupporters = nbtCompound.getBoolean("LockedToSupporters");
         this.enableWeights = nbtCompound.getBoolean("EnableWeights");
 
@@ -293,6 +307,8 @@ public class GameWorldComponent implements AutoSyncedComponent, ServerTickingCom
         this.killerDividend = nbtCompound.getInt("KillerDividend");
         this.vigilanteDividend = nbtCompound.getInt("VigilanteDividend");
 
+        this.secretMurderRoundGroups = getMapOfListsFromNbt("SecretMurderRoundGroups", nbtCompound);
+
         for (Role role : WatheRoles.ROLES) {
             this.setRoles(uuidListFromNbt(nbtCompound, role.identifier().toString()), role);
         }
@@ -304,6 +320,26 @@ public class GameWorldComponent implements AutoSyncedComponent, ServerTickingCom
         }
     }
 
+    private @NotNull Map<UUID, List<UUID>> getMapOfListsFromNbt(String listKey, NbtCompound nbtCompound) {
+        Map<UUID, List<UUID>> mapOfLists = new HashMap<>();
+
+        NbtList entries = nbtCompound.getList(listKey, NbtElement.COMPOUND_TYPE);
+        for (int i = 0; i < entries.size(); i++) {
+            NbtCompound item = entries.getCompound(i);
+            UUID key = item.getUuid("key");
+
+            List<UUID> values = new ArrayList<>();
+            NbtList valueTags = item.getList("values", NbtElement.COMPOUND_TYPE);
+            for (int j = 0; j < valueTags.size(); j++) {
+                values.add(valueTags.getCompound(j).getUuid("uuid"));
+            }
+
+            mapOfLists.put(key, values);
+        }
+
+        return mapOfLists;
+    }
+
     private ArrayList<UUID> uuidListFromNbt(NbtCompound nbtCompound, String listName) {
         ArrayList<UUID> ret = new ArrayList<>();
         for (NbtElement e : nbtCompound.getList(listName, NbtElement.INT_ARRAY_TYPE)) {
@@ -313,7 +349,7 @@ public class GameWorldComponent implements AutoSyncedComponent, ServerTickingCom
     }
 
     @Override
-    public void writeToNbt(@NotNull NbtCompound nbtCompound, RegistryWrapper.WrapperLookup wrapperLookup) {
+    public void writeToNbt(@NotNull NbtCompound nbtCompound, RegistryWrapper.@NotNull WrapperLookup wrapperLookup) {
         nbtCompound.putBoolean("LockedToSupporters", lockedToSupporters);
         nbtCompound.putBoolean("EnableWeights", enableWeights);
 
@@ -330,6 +366,8 @@ public class GameWorldComponent implements AutoSyncedComponent, ServerTickingCom
         nbtCompound.putInt("KillerDividend", killerDividend);
         nbtCompound.putInt("VigilanteDividend", vigilanteDividend);
 
+        nbtCompound.put("SecretMurderRoundGroups", getNbtFromMapOfLists(secretMurderRoundGroups));
+
         for (Role role : WatheRoles.ROLES) {
             nbtCompound.put(role.identifier().toString(), nbtFromUuidList(getAllWithRole(role)));
         }
@@ -338,11 +376,30 @@ public class GameWorldComponent implements AutoSyncedComponent, ServerTickingCom
     }
 
     private NbtList nbtFromUuidList(List<UUID> list) {
-        NbtList ret = new NbtList();
-        for (UUID player : list) {
-            ret.add(NbtHelper.fromUuid(player));
+        NbtList nbtList = new NbtList();
+        for (UUID uuid : list) {
+            nbtList.add(NbtHelper.fromUuid(uuid));
         }
-        return ret;
+        return nbtList;
+    }
+
+    private @NotNull NbtList getNbtFromMapOfLists(Map<UUID, List<UUID>> mapOfLists) {
+        NbtList entries = new NbtList();
+        for (var entry : mapOfLists.entrySet()) {
+            NbtCompound item = new NbtCompound();
+            item.putUuid("key", entry.getKey());
+
+            NbtList values = new NbtList();
+            for (UUID uuid : entry.getValue()) {
+                NbtCompound value = new NbtCompound();
+                value.putUuid("uuid", uuid);
+                values.add(value);
+            }
+
+            item.put("values", values);
+            entries.add(item);
+        }
+        return entries;
     }
 
     @Override

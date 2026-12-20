@@ -32,6 +32,7 @@ import dev.doctor4t.wathe.index.*;
 import dev.doctor4t.wathe.item.AttackUseItem;
 import dev.doctor4t.wathe.network.*;
 import dev.doctor4t.wathe.util.HandParticleManager;
+import dev.doctor4t.wathe.util.PlayerUUIDComparator;
 import dev.doctor4t.wathe.util.PoisonUtils;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import net.fabricmc.api.ClientModInitializer;
@@ -297,17 +298,16 @@ public class WatheClient implements ClientModInitializer {
             RoundTextRenderer.tick();
         });
         ClientTickEvents.END_WORLD_TICK.register(clientWorld -> {
-
             // populate the fake killer cohort list for secret murder
             GameWorldComponent gameWorldComponent = GameWorldComponent.KEY.get(clientWorld);
             if (gameWorldComponent.getGameMode() == WatheGameModes.SECRET_MURDER && gameWorldComponent.isRunning()) {
                 if (SECRET_MURDER_FAKE_COHORTS.isEmpty()) {
-                    List<AbstractClientPlayerEntity> playerList = new ArrayList<>(clientWorld.getPlayers().stream().filter(player -> GameFunctions.isPlayerAliveAndSurvival(player) && !player.getUuid().equals(MinecraftClient.getInstance().player.getUuid())).toList());
-                    int killerCohortCount = (int) Math.floor((double) playerList.size() / gameComponent.getKillerDividend());
-                    for (int i = 0; i < killerCohortCount - 1; i++) {
-                        int randomIndex = clientWorld.random.nextInt(playerList.size());
-                        SECRET_MURDER_FAKE_COHORTS.add(playerList.get(randomIndex).getUuid());
-                        playerList.remove(randomIndex);
+                    List<UUID> fakeGroup = gameWorldComponent.getSecretMurderRoundGroup(
+                            MinecraftClient.getInstance().player.getUuid()
+                    );
+
+                    if (fakeGroup != null) {
+                        SECRET_MURDER_FAKE_COHORTS.addAll(fakeGroup);
                     }
                 }
             } else if (!SECRET_MURDER_FAKE_COHORTS.isEmpty()) {
