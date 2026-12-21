@@ -26,26 +26,13 @@ public class DerringerItem extends RevolverItem implements AttackUseItem {
 
     @Override
     public void triggerAttackUseClient(PlayerEntity player) {
-        ItemStack stack = player.getMainHandStack();
+        ItemStack stackInHand = player.getMainHandStack();
 
-        if (!player.getItemCooldownManager().isCoolingDown(stack.getItem())) {
-            boolean used = stack.getOrDefault(WatheDataComponentTypes.USED, false);
-
-            HitResult collision = getGunTarget(player);
-            if (collision instanceof EntityHitResult entityHitResult) {
-                Entity target = entityHitResult.getEntity();
-                ClientPlayNetworking.send(new GunShootPayload(target.getId()));
-            } else {
-                ClientPlayNetworking.send(new GunShootPayload(-1));
-            }
-            if (!used) {
-                player.setPitch(player.getPitch() - 4);
-                this.spawnHandParticle();
-            }
-        }
+        usePistol(player, stackInHand);
     }
 
-    public void spawnHandParticle() {
+    @Override
+    protected void spawnHandParticle(ItemStack stack) {
         HandParticle handParticle = new HandParticle()
                 .setTexture(Wathe.id("textures/particle/gunshot.png"))
                 .setPos(0.1f, 0.2f, -0.2f)

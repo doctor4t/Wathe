@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.doctor4t.wathe.Wathe;
 import dev.doctor4t.wathe.index.WatheItems;
+import dev.doctor4t.wathe.item.BatItem;
 import dev.doctor4t.wathe.item.DerringerItem;
 import dev.doctor4t.wathe.item.KnifeItem;
 import dev.doctor4t.wathe.item.RevolverItem;
@@ -12,7 +13,6 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.client.render.RenderTickCounter;
 import net.minecraft.entity.player.ItemCooldownManager;
-import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.hit.EntityHitResult;
@@ -52,7 +52,7 @@ public class CrosshairRenderer {
                 context.drawGuiTexture(KNIFE_PROGRESS, 10, 7, 0, 0, -5, 5, (int) (f * 10.0f), 7);
             }
         } else if (mainHandStack.isOf(WatheItems.BAT)) {
-            if (player.getAttackCooldownProgress(tickCounter.getTickDelta(true)) >= 1f && client.crosshairTarget instanceof EntityHitResult result && result.getEntity() instanceof PlayerEntity) {
+            if (player.getAttackCooldownProgress(tickCounter.getTickDelta(true)) >= 1f && BatItem.getBatTarget(player) instanceof EntityHitResult) {
                 target = true;
                 context.drawGuiTexture(BAT_ATTACK, -5, 5, 10, 7);
             } else {

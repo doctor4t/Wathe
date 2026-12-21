@@ -25,7 +25,8 @@ public class RevolverItem extends PistolItem implements SkinnedItem {
         return WatheCosmetics.REVOLVER_SKINS_MANAGER;
     }
 
-    public void spawnHandParticle(ItemStack stack) {
+    @Override
+    protected void spawnHandParticle(ItemStack stack) {
         Vec3d flashOffset = WatheCosmetics.getSkin(this.getSkinManager(), stack).flashOffset;
         if (flashOffset == null) {
             flashOffset = DEFAULT_FLASH_OFFSET;
