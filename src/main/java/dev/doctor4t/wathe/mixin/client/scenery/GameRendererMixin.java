@@ -1,4 +1,4 @@
-package dev.doctor4t.wathe.mixin.client;
+package dev.doctor4t.wathe.mixin.client.scenery;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
